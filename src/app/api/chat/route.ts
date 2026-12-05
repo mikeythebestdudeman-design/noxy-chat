@@ -57,8 +57,12 @@ export const POST = guard(async (req) => {
 
   const full: Msg[] = [{ role: 'system', content: SYSTEM }, ...messages];
   let upstream: Response;
+  try {
   if (prov.id === 'huggingface') {
-    upstream = await fetch(`https://api-inference.huggingface.co/models/${target.id}`, {
+    // api-inference.huggingface.co no longer exists. A model id goes to the HF router;
+    // a full https:// URL (e.g. a dedicated Inference Endpoint) is used as-is.
+    const hfUrl = /^https?:\/\//.test(target.id) ? target.id : `https://router.huggingface.co/hf-inference/models/${target.id}`;
+    upstream = await fetch(hfUrl, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -77,9 +81,13 @@ export const POST = guard(async (req) => {
       signal: req.signal,
     });
   }
+  } catch (e: any) {
+    if (e?.name === 'AbortError') return json({ error: 'Cancelled' }, 499);
+    return json({ error: `Could not reach ${prov.label}: ${e?.cause?.code || e?.message}` }, 502);
+  }
   if (!upstream.ok || !upstream.body) {
     const t = await upstream.text().catch(() => '');
-    let msg = t.slice(0, 300);
+    let msg = t.startsWith('<') ? 'model not available on this endpoint (is it deployed for inference?)' : t.slice(0, 300);
     try { const j = JSON.parse(t); msg = j.error?.message || j.error || msg; } catch {}
     return json({ error: `${prov.label} error ${upstream.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}` }, 502);
   }
