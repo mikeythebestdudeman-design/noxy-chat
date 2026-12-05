@@ -8,7 +8,7 @@ from llama_cpp import Llama
 path = os.environ.get("GGUF_PATH")
 if not path:
     from huggingface_hub import hf_hub_download
-    path = hf_hub_download(os.environ["GGUF_REPO"], os.environ.get("GGUF_FILE", "noxy-q4_k_m.gguf"), token=os.environ.get("HF_TOKEN"))
+    path = hf_hub_download(os.environ["GGUF_REPO"], os.environ.get("GGUF_FILE", "noxy-q5_k_m.gguf"), token=os.environ.get("HF_TOKEN"))
 llm = Llama(model_path=path, n_ctx=int(os.environ.get("N_CTX", 4096)), n_threads=os.cpu_count(), n_gpu_layers=-1 if os.environ.get("USE_GPU") else 0, verbose=False)
 API_KEY = os.environ.get("API_KEY")
 lock = threading.Lock()
