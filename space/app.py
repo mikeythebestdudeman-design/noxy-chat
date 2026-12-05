@@ -11,7 +11,8 @@ MODEL_ID = os.environ.get("MODEL_ID", "MrBlox/Noxy-luna")
 TOKEN = os.environ.get("HF_TOKEN")
 API_KEY = os.environ.get("API_KEY")
 tok = AutoTokenizer.from_pretrained(MODEL_ID, token=TOKEN)
-model = AutoModelForCausalLM.from_pretrained(MODEL_ID, token=TOKEN, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True).eval()
+DEV = "cuda" if torch.cuda.is_available() else "cpu"
+model = AutoModelForCausalLM.from_pretrained(MODEL_ID, token=TOKEN, torch_dtype=torch.float16 if DEV == "cuda" else torch.bfloat16, low_cpu_mem_usage=True).to(DEV).eval()
 lock = threading.Lock()  # one generation at a time on CPU
 app = FastAPI()
 
@@ -28,9 +29,9 @@ async def generate(req: Request, authorization: str | None = Header(None)):
     check(authorization)
     b = await req.json()
     p = b.get("parameters") or {}
-    ids = tok(b["inputs"], return_tensors="pt", add_special_tokens=False)
+    ids = tok(b["inputs"], return_tensors="pt", add_special_tokens=False).to(DEV)
     if tok.bos_token_id is not None:
-        ids["input_ids"] = torch.cat([torch.tensor([[tok.bos_token_id]]), ids["input_ids"]], 1)
+        ids["input_ids"] = torch.cat([torch.tensor([[tok.bos_token_id]], device=DEV), ids["input_ids"]], 1)
         ids["attention_mask"] = torch.ones_like(ids["input_ids"])
     temp = float(p.get("temperature") or 0.7)
     kw = dict(**ids, max_new_tokens=int(p.get("max_new_tokens") or 512), do_sample=temp > 0,
